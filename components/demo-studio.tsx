@@ -8,10 +8,15 @@ import { nanoid } from 'nanoid'
 import { Activity, ArrowDownRight, ArrowRight, ArrowUpRight, BarChart3, Building2, Check, ChevronDown, CircleHelp, Clock3, CloudUpload, Copy, Factory, FileBarChart2, Globe2, LayoutDashboard, Link2, LoaderCircle, MoreHorizontal, Plus, Rocket, ShieldCheck, Sparkles, Workflow, X } from 'lucide-react'
 
 type Industry = 'SaaS' | 'Healthcare' | 'Finance' | 'Manufacturing' | 'Retail'
-type Demo = { id: string; company: string; industry: Industry; size: string; logo?: string; createdAt: number }
+type Demo = { id: string; company: string; name: string; industry: Industry; size: string; logo?: string; createdAt: number }
 const STORAGE_KEY = 'showcase-demos-v1'
 const TTL = 30 * 24 * 60 * 60 * 1000
-const schema = z.object({ company: z.string().trim().min(1, 'Add a company name to personalize this demo.').max(80, 'Company name must be 80 characters or less.'), industry: z.enum(['SaaS', 'Healthcare', 'Finance', 'Manufacturing', 'Retail']), size: z.enum(['SMB', 'Mid-market', 'Enterprise']) })
+const schema = z.object({
+  company: z.string().trim().min(1, 'Add a company name to personalize this demo.').max(80, 'Company name must be 80 characters or less.'),
+  name: z.string().trim().min(1, 'Add a name to personalize the greeting.').max(50, 'Name must be 50 characters or less.'),
+  industry: z.enum(['SaaS', 'Healthcare', 'Finance', 'Manufacturing', 'Retail']),
+  size: z.enum(['SMB', 'Mid-market', 'Enterprise'])
+})
 type FormValues = z.infer<typeof schema>
 
 const industryData: Record<Industry, { label: string; metrics: [string, string, string]; values: [string, string, string]; change: [string, string, string]; series: number[]; table: [string, string, string][] }> = {
@@ -42,18 +47,26 @@ export function DemoStudio({ sharedId }: { sharedId?: string }) {
   const [shareResolved, setShareResolved] = useState(!sharedId)
   const [dropActive, setDropActive] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
-  const { register, handleSubmit, watch, setValue, reset, formState: { errors } } = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: { company: '', industry: 'SaaS', size: 'Mid-market' } })
+  const { register, handleSubmit, watch, setValue, reset, formState: { errors } } = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: { company: '', name: 'Kingstondoesit', industry: 'SaaS', size: 'Mid-market' } })
   const company = watch('company')
+  const name = watch('name')
   const industry = watch('industry')
   const size = watch('size')
   const selectedData = useMemo(() => industryData[sharedId ? active?.industry || industry : industry], [active?.industry, industry, sharedId])
+
+  const greeting = useMemo(() => {
+    const hour = new Date().getHours()
+    if (hour < 12) return 'Good morning'
+    if (hour < 17) return 'Good afternoon'
+    return 'Good evening'
+  }, [])
 
   useEffect(() => {
     const list = readDemos()
     setDemos(list)
     if (sharedId) {
       const selected = list.find((demo) => demo.id === sharedId)
-      if (selected) { setActive(selected); reset({ company: selected.company, industry: selected.industry, size: selected.size as FormValues['size'] }) }
+      if (selected) { setActive(selected); reset({ company: selected.company, name: selected.name, industry: selected.industry, size: selected.size as FormValues['size'] }) }
       setShareResolved(true)
     }
   }, [reset, sharedId])
@@ -64,14 +77,14 @@ export function DemoStudio({ sharedId }: { sharedId?: string }) {
     if (file.size > 2 * 1024 * 1024) { setLogoError('Your logo must be smaller than 2 MB.'); return }
     setLogoError('')
     const reader = new FileReader()
-    reader.onload = () => setActive((current) => current ? { ...current, logo: String(reader.result) } : { id: '', company: company || '', industry, size, createdAt: Date.now(), logo: String(reader.result) })
+    reader.onload = () => setActive((current) => current ? { ...current, logo: String(reader.result) } : { id: '', company: company || '', name: name || '', industry, size, createdAt: Date.now(), logo: String(reader.result) })
     reader.readAsDataURL(file)
-  }, [company, industry, size])
+  }, [company, name, industry, size])
 
   const generate = async (values: FormValues) => {
     setLoading(true); setStorageError(false)
     await new Promise((resolve) => setTimeout(resolve, 650))
-    const demo: Demo = { id: nanoid(10), company: values.company, industry: values.industry, size: values.size, logo: active?.logo, createdAt: Date.now() }
+    const demo: Demo = { id: nanoid(10), company: values.company, name: values.name, industry: values.industry, size: values.size, logo: active?.logo, createdAt: Date.now() }
     try {
       const next = [demo, ...readDemos()].slice(0, 5)
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
@@ -84,9 +97,10 @@ export function DemoStudio({ sharedId }: { sharedId?: string }) {
     if (!active?.id) return
     try { await navigator.clipboard.writeText(`${window.location.origin}/demo/${active.id}`); setCopied(true); window.setTimeout(() => setCopied(false), 2400) } catch { setCopied(false) }
   }
-  const loadDemo = (demo: Demo) => { setActive(demo); reset({ company: demo.company, industry: demo.industry, size: demo.size as FormValues['size'] }); setView('Dashboard') }
+  const loadDemo = (demo: Demo) => { setActive(demo); reset({ company: demo.company, name: demo.name, industry: demo.industry, size: demo.size as FormValues['size'] }); setView('Dashboard') }
   const formCompany = company || 'Acme Corporation'
   const previewCompany = sharedId ? active?.company || formCompany : formCompany
+  const previewName = sharedId ? active?.name || name || 'Alex' : name || 'Alex'
   const previewIndustry = sharedId ? active?.industry || industry : industry
   const logo = active?.logo
 
@@ -98,6 +112,7 @@ export function DemoStudio({ sharedId }: { sharedId?: string }) {
       {!sharedId && <aside className="setup-column"><div className="section-title"><div><span className="step-chip">SETUP</span><h2>Prospect details</h2></div><span className="required-note">* Required</span></div>
         <form onSubmit={handleSubmit(generate)} className="setup-form" noValidate>
           <div className="form-field"><label htmlFor="company">Company name <span>*</span></label><div className={`input-wrap ${errors.company ? 'invalid' : ''}`}><Building2 size={17} /><input id="company" placeholder="e.g. Acme Corporation" aria-invalid={!!errors.company} {...register('company')} /></div>{errors.company && <p className="field-error">{errors.company.message}</p>}</div>
+          <div className="form-field"><label htmlFor="name">Recipient name <span>*</span></label><div className={`input-wrap ${errors.name ? 'invalid' : ''}`}><Sparkles size={17} /><input id="name" placeholder="e.g. Alex" aria-invalid={!!errors.name} {...register('name')} /></div>{errors.name && <p className="field-error">{errors.name.message}</p>}</div>
           <div className="form-field"><label>Company logo <span className="optional">Optional</span></label><button type="button" className={`upload-zone ${dropActive ? 'drop-active' : ''}`} onClick={() => fileInput.current?.click()} onDragOver={(event) => { event.preventDefault(); setDropActive(true) }} onDragLeave={() => setDropActive(false)} onDrop={(event) => { event.preventDefault(); setDropActive(false); setLogoFromFile(event.dataTransfer.files[0]) }}><span className="upload-icon"><CloudUpload size={19} /></span><span className="upload-copy"><strong>Drop your logo here</strong><small>or <u>browse files</u> · PNG, JPG, SVG · up to 2 MB</small></span><input ref={fileInput} type="file" accept="image/png,image/jpeg,image/svg+xml" hidden onChange={(event) => setLogoFromFile(event.target.files?.[0])} /></button>{logoError && <p className="field-error">{logoError}</p>}{logo && <div className="logo-ready"><img src={logo} alt="Uploaded company logo preview" /><span>Logo ready to use</span><button type="button" aria-label="Remove logo" onClick={() => setActive((current) => current ? { ...current, logo: undefined } : null)}><X size={14} /></button></div>}</div>
           <div className="form-field"><label htmlFor="industry">Industry</label><div className="select-wrap"><select id="industry" {...register('industry')}>{Object.keys(industryData).map((name) => <option key={name}>{name}</option>)}</select><ChevronDown size={16} /></div><p className="field-hint">We&apos;ll tailor the metrics and sample data.</p></div>
           <fieldset className="form-field size-field"><legend>Company size</legend><div className="size-options">{(['SMB', 'Mid-market', 'Enterprise'] as const).map((option) => <label className={`size-option ${size === option ? 'selected' : ''}`} key={option}><input type="radio" value={option} {...register('size')} /><span className="radio-dot" /><span>{option}</span></label>)}</div></fieldset>
@@ -109,7 +124,7 @@ export function DemoStudio({ sharedId }: { sharedId?: string }) {
       <section className={`preview-column ${sharedId ? 'shared-preview' : ''}`} aria-label="Live demo preview"><div className="preview-toolbar"><div className="preview-label"><span className="live-dot" /><span>{sharedId ? 'PROSPECT VIEW' : 'LIVE PREVIEW'}</span></div><div className="preview-actions"><span className="screen-label"><Globe2 size={14} /> Responsive preview</span>{active && !sharedId && <button className={`share-button ${copied ? 'copied' : ''}`} onClick={share}>{copied ? <Check size={15} /> : <Copy size={15} />}{copied ? 'Link copied!' : 'Share demo'}</button>}</div></div>
         {sharedId && !active ? shareResolved ? <div className="not-found"><span><Link2 size={22} /></span><h2>This demo isn&apos;t available here</h2><p>Demo links use browser storage and can only be opened on the device where they were created.</p><a href="/">Back to demo builder <ArrowRight size={15} /></a></div> : <div className="not-found loading-demo"><LoaderCircle className="spin" size={20} /><h2>Loading personalized demo</h2><p>Retrieving this demo from this browser.</p></div> : <div className="product-frame"><div className="product-topbar"><div className="product-brand">{logo ? <img src={logo} alt={`${previewCompany} logo`} /> : <span className="product-logo">{previewCompany.slice(0, 1).toUpperCase()}</span>}<strong>{previewCompany}</strong><span className="product-divider" /><span className="product-suite">NEXUS <span>PLATFORM</span></span></div><div className="product-user"><span className="status-tag"><span /> All systems operational</span><div className="mini-avatar">AC</div></div></div>
           <div className="product-body"><nav className="product-nav" aria-label="Demo views">{(['Dashboard', 'Analytics', 'Workflow'] as const).map((item) => { const Icon = item === 'Dashboard' ? LayoutDashboard : item === 'Analytics' ? BarChart3 : Workflow; return <button key={item} className={view === item ? 'nav-selected' : ''} onClick={() => setView(item)}><Icon size={16} />{item}</button> })}<div className="nav-bottom"><span><ShieldCheck size={15} /> Secure workspace</span></div></nav>
-            <div className="product-content"><div className="product-heading"><div><div className="crumb">OVERVIEW <span>/</span> {view.toUpperCase()}</div><h2>{view === 'Dashboard' ? 'Good morning, Alex' : view === 'Analytics' ? 'Performance analytics' : 'Workflow overview'}</h2><p>Here&apos;s what&apos;s happening with your {previewIndustry.toLowerCase()} operations.</p></div><button className="date-filter">Last 30 days <ChevronDown size={14} /></button></div>
+            <div className="product-content"><div className="product-heading"><div><div className="crumb">OVERVIEW <span>/</span> {view.toUpperCase()}</div><h2>{view === 'Dashboard' ? `${greeting}, ${previewName}` : view === 'Analytics' ? 'Performance analytics' : 'Workflow overview'}</h2><p>Here&apos;s what&apos;s happening with your {previewIndustry.toLowerCase()} operations.</p></div><button className="date-filter">Last 30 days <ChevronDown size={14} /></button></div>
               {view === 'Dashboard' && <><div className="metric-grid">{selectedData.metrics.map((metric, index) => <article className="metric-card" key={metric}><div className="metric-top"><span>{metric}</span><MoreHorizontal size={17} /></div><strong className="metric-value">{selectedData.values[index]}</strong><div className="metric-change"><span><ArrowUpRight size={13} /> {selectedData.change[index]}</span> vs. last month</div><div className="sparkline" aria-hidden="true">{selectedData.series.slice(-6).map((n, idx) => <i key={idx} style={{ height: `${n}%` }} />)}</div></article>)}</div>
                 <div className="data-panels"><article className="chart-panel"><div className="panel-heading"><div><h3>{selectedData.label}</h3><p>Performance over time</p></div><button><MoreHorizontal size={17} /></button></div><div className="chart-value">{selectedData.values[0]} <span><ArrowUpRight size={13} /> {selectedData.change[0]}</span></div><div className="chart-area"><div className="chart-y"><span>100</span><span>75</span><span>50</span><span>25</span></div><div className="chart-plot"><div className="chart-grid"><i/><i/><i/><i/></div><div className="chart-bars">{selectedData.series.map((height, index) => <div key={index} className="bar-track"><i style={{ height: `${height}%` }} /></div>)}</div><div className="chart-x"><span>May 01</span><span>May 10</span><span>May 20</span><span>May 30</span></div></div></div></article>
                   <article className="activity-panel"><div className="panel-heading"><div><h3>Recent activity</h3><p>Latest across your workspace</p></div><button><MoreHorizontal size={17} /></button></div><div className="activity-list"><div><span className="activity-icon blue"><Activity size={14} /></span><span><strong>Report generated</strong><small>Operations summary · 12m ago</small></span></div><div><span className="activity-icon green"><Check size={14} /></span><span><strong>Target achieved</strong><small>Monthly efficiency · 1h ago</small></span></div><div><span className="activity-icon purple"><FileBarChart2 size={14} /></span><span><strong>New data synced</strong><small>Production line 04 · 3h ago</small></span></div></div></article></div>
