@@ -2,7 +2,7 @@
 
 Showcase helps you create polished, personalized product demos with industry-specific previews, custom logos, and prospect-view links.
 
-[Watch the demo clip](https://github.com/kingstondoesit/Showcase/blob/main/public/demo-clip.mp4)
+![Showcase demo](public/demo-clip.gif)
 
 ## Features
 
